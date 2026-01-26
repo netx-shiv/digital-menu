@@ -102,54 +102,87 @@
 
 <!-- BOOTSTRAP JS -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <script>
-/* ===================== FAKE DATABASE ===================== */
-let categories = [
-    { cid: 1, cname: "Chocolate" },
-    { cid: 2, cname: "Dry Fruits" },
-    { cid: 3, cname: "American Thick Shake" }
-];
+/* ===================== SUPABASE CONFIG ===================== */
+
+const SUPABASE_URL = "https://YOUR_PROJECT_ID.supabase.co";
+const SUPABASE_ANON_KEY = "YOUR_PUBLIC_ANON_KEY";
+
+const supabase = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY
+);
 
 /* ===================== GET CATEGORY ID ===================== */
+
 const params = new URLSearchParams(window.location.search);
 const cid = parseInt(params.get("cid"));
 
-if (!cid) window.location.href = "view-categories.html";
+if (!cid) {
+    window.location.href = "view-categories.html";
+}
 
 /* ===================== LOAD CATEGORY ===================== */
-const category = categories.find(c => c.cid === cid);
-if (!category) window.location.href = "view-categories.html";
 
-document.getElementById("cname").value = category.cname;
+document.addEventListener("DOMContentLoaded", loadCategory);
 
-/* ===================== UPDATE ===================== */
-document.getElementById("editCategoryForm").addEventListener("submit", function(e) {
+async function loadCategory() {
+    const { data, error } = await supabase
+        .from("categories")
+        .select("*")
+        .eq("cid", cid)
+        .single();
+
+    if (error || !data) {
+        window.location.href = "view-categories.html";
+        return;
+    }
+
+    document.getElementById("cname").value = data.cname;
+}
+
+/* ===================== UPDATE CATEGORY ===================== */
+
+document.getElementById("editCategoryForm").addEventListener("submit", async (e) => {
     e.preventDefault();
 
     const cname = document.getElementById("cname").value.trim();
-    const alertBox = document.getElementById("alertBox");
-    alertBox.innerHTML = "";
 
     if (!cname) {
         showAlert("Category name cannot be empty.", "danger");
         return;
     }
 
-    const duplicate = categories.find(
-        c => c.cname.toLowerCase() === cname.toLowerCase() && c.cid !== cid
-    );
+    /* Check duplicate name */
+    const { data: duplicate } = await supabase
+        .from("categories")
+        .select("cid")
+        .ilike("cname", cname)
+        .neq("cid", cid)
+        .maybeSingle();
 
     if (duplicate) {
         showAlert("Category name already exists.", "danger");
         return;
     }
 
-    category.cname = cname;
-    showAlert("Category updated successfully!", "success");
+    /* Update category */
+    const { error } = await supabase
+        .from("categories")
+        .update({ cname })
+        .eq("cid", cid);
+
+    if (error) {
+        showAlert("Update failed!", "danger");
+    } else {
+        showAlert("Category updated successfully!", "success");
+    }
 });
 
 /* ===================== ALERT ===================== */
+
 function showAlert(message, type) {
     document.getElementById("alertBox").innerHTML = `
         <div class="alert alert-${type} mt-3">${message}</div>
